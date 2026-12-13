@@ -22,6 +22,7 @@ textarea{min-height:160px}
 #vw video,#vw canvas{position:absolute;inset:0;width:100%;height:100%;transform:scaleX(-1)}
 #res{position:absolute;inset:auto 0 0 0;padding:14px;text-align:center;font-weight:700;background:rgba(0,0,0,.75)}
 #res.ok{color:var(--g)}#res.bad{color:var(--r)}
+#vw video{filter:brightness(.6) contrast(1.15) saturate(.5)}
 #st{margin:10px 0 2px;font-weight:700;color:var(--g);letter-spacing:.06em}#st.bad{color:var(--r)}
 .card{background:var(--pn);border:1px solid var(--ln);border-radius:8px;padding:14px;margin:10px 0}
 .card h3{margin:0 0 4px;font-size:16px}
@@ -46,7 +47,7 @@ dialog{background:var(--pn);color:var(--tx);border:1px solid var(--g);border-rad
  <div id="st">Camera off</div><div id="hud" class="mt">Detect finds a face without identifying anyone. Verify checks a consenting, enrolled person.</div>
  <select id="sel" aria-label="Identity to verify"></select>
  <div class="row"><button class="b" data-m="detect">Detect face</button><button class="b" data-m="verify">Verify identity</button><button class="s" id="off">Stop camera</button></div>
- <label class="mt"><input type="checkbox" id="vc"> Voice notifications</label>
+ <label class="mt"><input type="checkbox" id="vc"> Voice notifications</label> <label class="mt" style="margin-left:12px"><input type="checkbox" id="sx" checked> Scanner sound</label>
  <div class="row"><button class="s" id="rt">Retry camera</button><a class="s" id="op" target="_blank" rel="noopener" hidden style="display:block;text-align:center;text-decoration:none;padding:11px 14px">Open in browser</a></div>
 </section>
 
@@ -202,9 +203,40 @@ async function fin(ok,msg){
    await log('verify',best.x.name,0,'score '+sc);result(false,best.d<.6?'UNCERTAIN MATCH: REJECTED':'NO MATCH',s)}
  }catch(e){result(false,'ERROR: '+e.message,s)}
 }
-function result(ok,msg,s){const r=$('#res');r.hidden=false;r.className=ok?'ok':'bad';r.textContent=msg;q(msg,!ok);say(msg);S=null;if(!ok&&s&&s.mode!=='detect')log(s.mode+'-failed','',0,msg);
+function result(ok,msg,s){beep(ok);const r=$('#res');r.hidden=false;r.className=ok?'ok':'bad';r.textContent=msg;q(msg,!ok);say(msg);S=null;if(!ok&&s&&s.mode!=='detect')log(s.mode+'-failed','',0,msg);
  if(ok&&s?.o?.vault)setTimeout(()=>{stopCam();show(2)},900)}
+let AC,osc,gn;
+function ac(){if(!AC){AC=new(window.AudioContext||window.webkitAudioContext)();osc=AC.createOscillator();gn=AC.createGain();osc.type='sine';gn.gain.value=0;osc.connect(gn).connect(AC.destination);osc.start()}if(AC.state==='suspended')AC.resume()}
+function sound(on,y){if(!$('#sx').checked)on=false;if(on){ac();osc.frequency.setTargetAtTime(280+y*900,AC.currentTime,.02);gn.gain.setTargetAtTime(.035,AC.currentTime,.05)}else if(gn)gn.gain.setTargetAtTime(0,AC.currentTime,.05)}
+function beep(ok){if(!$('#sx').checked)return;ac();const o=AC.createOscillator(),g=AC.createGain();o.type='square';o.frequency.value=ok?880:180;g.gain.value=.05;o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+(ok?.18:.4))}
+document.addEventListener('pointerdown',()=>{if($('#sx').checked)ac()});
 function draw(r){
+ const w=cv.width=vid.videoWidth,h=cv.height=vid.videoHeight;X.clearRect(0,0,w,h);
+ X.fillStyle='rgba(0,25,8,.28)';X.fillRect(0,0,w,h);
+ X.strokeStyle='rgba(57,255,106,.13)';X.lineWidth=1;X.beginPath();
+ for(let i=0;i<=w;i+=w/16){X.moveTo(i,0);X.lineTo(i,h)}for(let j=0;j<=h;j+=h/12){X.moveTo(0,j);X.lineTo(w,j)}X.stroke();
+ let t=null;
+ r.forEach(f=>{
+  const b=f.detection.box,P=f.landmarks.positions.map(p=>({x:p.x,y:p.y})),fh=b.height*.42;
+  for(let i=17;i<27;i++){const k=Math.sin((i-17)/9*Math.PI);P.push({x:P[i].x,y:P[i].y-fh*.5});P.push({x:P[i].x,y:P[i].y-fh*(.8+.3*k)})}
+  const E=new Set();
+  P.forEach((p,i)=>{P.map((q,j)=>[j,(p.x-q.x)**2+(p.y-q.y)**2]).filter(a=>a[0]!==i).sort((a,c)=>a[1]-c[1]).slice(0,4).forEach(([j])=>E.add(i<j?i+'-'+j:j+'-'+i))});
+  X.shadowColor=G;X.shadowBlur=8;X.strokeStyle='rgba(60,255,210,.6)';X.lineWidth=1;X.beginPath();
+  E.forEach(k=>{const[a,c]=k.split('-');X.moveTo(P[a].x,P[a].y);X.lineTo(P[c].x,P[c].y)});X.stroke();
+  X.fillStyle=G;X.shadowBlur=14;P.forEach(p=>{X.beginPath();X.arc(p.x,p.y,2.6,0,7);X.fill()});
+  X.strokeStyle=G;X.lineWidth=1.8;
+  [[36,42],[42,48]].forEach(([s,e])=>{X.beginPath();for(let i=s;i<e;i++)i==s?X.moveTo(P[i].x,P[i].y):X.lineTo(P[i].x,P[i].y);X.closePath();X.stroke();
+   const xs=P.slice(s,e).map(p=>p.x),ys=P.slice(s,e).map(p=>p.y),cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2,R=(Math.max(...xs)-Math.min(...xs))*.9;
+   X.beginPath();X.arc(cx,cy,R,0,7);X.stroke();X.strokeRect(cx-R*1.25,cy-R*.8,R*2.5,R*1.6)});
+  const L=Math.min(b.width,b.height)/5;X.lineWidth=3;X.shadowBlur=12;
+  [[b.x,b.y-fh*.9,1,1],[b.right,b.y-fh*.9,-1,1],[b.x,b.bottom,1,-1],[b.right,b.bottom,-1,-1]].forEach(([a,c,u,v])=>{X.beginPath();X.moveTo(a+u*L,c);X.lineTo(a,c);X.lineTo(a,c+v*L);X.stroke()});
+  t=(Date.now()%2000)/2000;const top=b.y-fh*.9,ty=top+t*(b.bottom-top),x0=b.x-b.width*.25,ww=b.width*1.5;
+  const g=X.createLinearGradient(0,ty-26,0,ty+26);g.addColorStop(0,'rgba(57,255,106,0)');g.addColorStop(.5,'rgba(57,255,106,.5)');g.addColorStop(1,'rgba(57,255,106,0)');
+  X.fillStyle=g;X.fillRect(x0,ty-26,ww,52);X.fillStyle='#eaffee';X.shadowBlur=20;X.fillRect(x0,ty-1.5,ww,3);
+ });
+ sound(!!S&&r.length===1&&t!==null,t||0);
+}
+function drawOld(r){
  const w=cv.width=vid.videoWidth,h=cv.height=vid.videoHeight;X.clearRect(0,0,w,h);
  X.strokeStyle=X.fillStyle=G;X.shadowColor=G;X.shadowBlur=10;
  r.forEach(f=>{const b=f.detection.box,P=f.landmarks.positions,L=Math.min(b.width,b.height)/5;X.lineWidth=3;
