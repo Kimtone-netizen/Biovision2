@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0d0c"><meta name="apple-mobile-web-app-capable" content="yes">
+<title>BIOVISION AI</title>
+<meta name="claude:search" content="Consent-based face and eye verification app with a green biometric scanner interface. Enroll a person, run live face detection with landmarks and eye tracking, verify identity with a blink and head-turn check, and keep encrypted notes. Similar to a face unlock or biometric vault app.">
+<style>
+:root{--bg:#0b0d0c;--pn:#151917;--ln:#26302b;--g:#39ff6a;--r:#ff3b4e;--tx:#d8e6dc;--mt:#7f9488}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top) 0 calc(64px + env(safe-area-inset-bottom))}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--ln)}
+header b{font-size:18px;letter-spacing:.14em}header span{color:var(--g)}
+main{max-width:640px;margin:0 auto;padding:14px 16px}
+.pg[hidden],#lock[hidden],[hidden]{display:none!important}
+.b,.s{border:1px solid var(--g);background:var(--g);color:#031a09;font:600 14px inherit;padding:11px 14px;border-radius:6px;cursor:pointer}
+.s{background:transparent;color:var(--g)}.s.d{border-color:var(--r);color:var(--r)}
+.row{display:flex;gap:8px;margin:10px 0;flex-wrap:wrap}.row>*{flex:1}
+input[type=text],input[type=password],select,textarea{width:100%;background:var(--pn);color:var(--tx);border:1px solid var(--ln);border-radius:6px;padding:11px;font:inherit}
+textarea{min-height:160px}
+.mt{color:var(--mt);font-size:13px}
+#vw{position:relative;aspect-ratio:4/3;background:#000;border:1px solid var(--ln);border-radius:8px;overflow:hidden}
+#vw video,#vw canvas{position:absolute;inset:0;width:100%;height:100%;transform:scaleX(-1)}
+#res{position:absolute;inset:auto 0 0 0;padding:14px;text-align:center;font-weight:700;background:rgba(0,0,0,.75)}
+#res.ok{color:var(--g)}#res.bad{color:var(--r)}
+#st{margin:10px 0 2px;font-weight:700;color:var(--g);letter-spacing:.06em}#st.bad{color:var(--r)}
+.card{background:var(--pn);border:1px solid var(--ln);border-radius:8px;padding:14px;margin:10px 0}
+.card h3{margin:0 0 4px;font-size:16px}
+#lock{position:fixed;inset:0;background:var(--bg);z-index:9;display:grid;place-items:center;padding:20px}
+#lock .card{width:min(380px,100%)}#lock h1{letter-spacing:.14em;margin:0 0 8px}#lock h1 span{color:var(--g)}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--pn);border-top:1px solid var(--ln);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;border:0;color:var(--mt);padding:16px 4px;font:600 13px inherit;cursor:pointer}
+nav button.on{color:var(--g);box-shadow:inset 0 2px var(--g)}
+.lg{font:12px ui-monospace,Consolas,monospace;border-bottom:1px solid var(--ln);padding:5px 0}.lg.f{color:var(--r)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--g);outline-offset:2px}
+dialog{background:var(--pn);color:var(--tx);border:1px solid var(--g);border-radius:8px;max-width:340px}dialog::backdrop{background:rgba(0,0,0,.7)}
+</style></head><body>
+
+<div id="lock"><div class="card"><h1>BIO<span>VISION</span> AI</h1>
+<p id="lt" class="mt"></p><input id="pw" type="password" placeholder="Vault passcode" autocomplete="off">
+<div class="row"><button id="go" class="b">Unlock</button></div><p id="lm" class="mt" role="alert"></p></div></div>
+
+<header><b>BIO<span>VISION</span> AI</b><button id="lk" class="s">Lock now</button></header>
+<main>
+<section class="pg" id="p0">
+ <div id="vw"><video id="vid" playsinline muted></video><canvas id="cv"></canvas><div id="res" hidden></div></div>
+ <div id="st">Camera off</div><div id="hud" class="mt">Detect finds a face without identifying anyone. Verify checks a consenting, enrolled person.</div>
+ <select id="sel" aria-label="Identity to verify"></select>
+ <div class="row"><button class="b" data-m="detect">Detect face</button><button class="b" data-m="verify">Verify identity</button><button class="s" id="off">Stop camera</button></div>
+ <label class="mt"><input type="checkbox" id="vc"> Voice notifications</label>
+ <div class="row"><button class="s" id="rt">Retry camera</button><a class="s" id="op" target="_blank" rel="noopener" hidden style="display:block;text-align:center;text-decoration:none;padding:11px 14px">Open in browser</a></div>
+</section>
+
+<section class="pg" id="p1" hidden>
+ <div class="card"><h3>Enroll a person</h3>
+ <p class="mt">Stores an encrypted face template only. No photos are saved.</p>
+ <input type="text" id="nm" placeholder="Display name">
+ <label class="mt" style="display:block;margin:8px 0"><input type="checkbox" id="cn"> The person being enrolled is me, or has given consent.</label>
+ <button class="b" id="en">Start enrollment</button></div>
+ <div id="il"></div>
+</section>
+
+<section class="pg" id="p2" hidden>
+ <div id="vlock" class="card"><h3>Secure notes are locked</h3><p class="mt">Verify your face to open them for 60 seconds.</p><button class="b" id="vv">Verify to open</button></div>
+ <div id="vopen" hidden><textarea id="nt" placeholder="Encrypted notes"></textarea><div class="row"><button class="b" id="ns">Save notes</button></div></div>
+</section>
+
+<section class="pg" id="p3" hidden>
+ <div class="card"><h3>Device biometric (second factor)</h3>
+ <p class="mt">Uses Face ID, Windows Hello or Android biometrics through your browser. The operating system keeps that data; this app never sees it.</p>
+ <p id="bs" class="mt"></p><div class="row"><button class="s" id="be">Enable</button><button class="s d" id="bd">Disable</button></div></div>
+ <div class="card"><h3>Your data</h3><div class="row"><button class="s" id="ex">Export data</button><button class="s d" id="wp">Delete everything</button></div>
+ <p class="mt">Export contains profiles and history, never templates.</p></div>
+ <div class="card"><h3>What this does and does not do</h3>
+ <p class="mt">Liveness is a random blink and head-turn challenge. It stops still photos but cannot reliably stop replayed video, 3D masks or deepfakes. Eye analysis is eye-region tracking, not iris recognition. Match scores are uncalibrated and false accept/reject rates have not been measured. Do not use this to protect anything valuable until it has been tested on real devices.</p></div>
+ <div class="card"><h3>Activity</h3><div id="lg"></div></div>
+</section>
+</main>
+<dialog id="dlg"><p id="dm"></p><input type="text" id="di"><div class="row"><button class="s" id="dc">Cancel</button><button class="b" id="dok">OK</button></div></dialog>
+<nav><button data-t="0" class="on">Scan</button><button data-t="1">Identities</button><button data-t="2">Vault</button><button data-t="3">Security</button></nav>
+
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.js"></script>
+<script>
+const $=s=>document.querySelector(s),G='#39ff6a';
+const enc=new TextEncoder(),dec=new TextDecoder();
+const b64=a=>{let s='';new Uint8Array(a).forEach(c=>s+=String.fromCharCode(c));return btoa(s)};
+const ub64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+/* ---------- storage (IndexedDB) ---------- */
+const dbp=new Promise((ok,no)=>{const r=indexedDB.open('biovision',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const kv={async get(k){const d=await dbp;return new Promise(ok=>{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>ok(q.result)})},
+async set(k,v){const d=await dbp;return new Promise(ok=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=ok})},
+async clear(){const d=await dbp;return new Promise(ok=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').clear();t.oncomplete=ok})}};
+/* ---------- encryption (AES-GCM, PBKDF2 key from passcode, kept in memory only) ---------- */
+const derive=async(p,salt)=>{const k=await crypto.subtle.importKey('raw',enc.encode(p),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:250000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])};
+const seal=async(k,o)=>{const iv=crypto.getRandomValues(new Uint8Array(12));return{iv:b64(iv),ct:b64(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,enc.encode(JSON.stringify(o))))}};
+const unseal=async(k,o)=>JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:ub64(o.iv)},k,ub64(o.ct))));
+const ids=async()=>(await kv.get('ids'))||[];
+async function log(ev,who,ok,info=''){const l=(await kv.get('log'))||[];l.unshift({t:new Date().toISOString(),ev,who:who||'',ok:+ok,info});await kv.set('log',l.slice(0,500))}
+
+function dlg(msg,o={}){return new Promise(res=>{const d=$('#dlg'),i=$('#di');$('#dm').textContent=msg;i.hidden=!o.input;i.value=o.def||'';$('#dc').hidden=o.cancel===false;d.showModal();$('#dok').onclick=()=>{d.close();res(o.input?i.value:true)};$('#dc').onclick=()=>{d.close();res(o.input?null:false)}})}
+/* ---------- app lock ---------- */
+let KEY=null,idleT,vUntil=0,S=null,M=null,running=false,ready=null;
+const vid=$('#vid'),cv=$('#cv'),X=cv.getContext('2d');
+const lmsg=m=>$('#lm').textContent=m;
+async function lockUI(){$('#lt').textContent=(await kv.get('vault'))?'Enter your vault passcode.':'First run: create a vault passcode (8+ characters). It encrypts all face templates and cannot be recovered if you forget it.'}
+$('#go').onclick=async()=>{
+ const lu=+localStorage.lockUntil||0;if(Date.now()<lu)return lmsg(`Too many attempts. Try again in ${Math.ceil((lu-Date.now())/1000)}s.`);
+ const p=$('#pw').value;let v=await kv.get('vault');
+ if(!v){if(p.length<8)return lmsg('Use at least 8 characters.');const salt=crypto.getRandomValues(new Uint8Array(16));KEY=await derive(p,salt);v={salt:b64(salt),check:await seal(KEY,'ok')};await kv.set('vault',v)}
+ else{try{KEY=await derive(p,ub64(v.salt));await unseal(KEY,v.check)}catch{KEY=null;const n=(+localStorage.fails||0)+1;localStorage.fails=n;if(n>=5)localStorage.lockUntil=Date.now()+30000*2**Math.min(n-5,6);await log('unlock','',0,'wrong passcode');return lmsg('Wrong passcode.')}}
+ if(localStorage.cred){try{await devBio()}catch{KEY=null;return lmsg('Device biometric was not confirmed.')}}
+ localStorage.fails=0;$('#pw').value='';lmsg('');$('#lock').hidden=true;await log('unlock','',1);touch();show(0);rids();
+};
+$('#pw').onkeydown=e=>e.key==='Enter'&&$('#go').click();
+function lockApp(){KEY=null;vUntil=0;S=null;running=false;stopCam();$('#nt').value='';$('#lock').hidden=false;lockUI()}
+function touch(){clearTimeout(idleT);idleT=setTimeout(()=>KEY&&lockApp(),5*60e3)}
+['pointerdown','keydown'].forEach(e=>document.addEventListener(e,()=>KEY&&touch()));
+$('#lk').onclick=lockApp;
+/* ---------- device biometric via WebAuthn (local second factor) ---------- */
+async function devBio(){await navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),allowCredentials:[{type:'public-key',id:ub64(localStorage.cred)}],userVerification:'required',timeout:60000}})}
+$('#be').onclick=async()=>{try{const c=await navigator.credentials.create({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),rp:{name:'BioVision AI'},user:{id:crypto.getRandomValues(new Uint8Array(16)),name:'owner',displayName:'Owner'},pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required'},timeout:60000}});localStorage.cred=b64(c.rawId);await log('device-biometric','',1,'enabled')}catch(e){$('#bs').textContent='Could not enable: '+e.message}rsec()};
+$('#bd').onclick=async()=>{delete localStorage.cred;await log('device-biometric','',1,'disabled');rsec()};
+
+/* ---------- camera + models ---------- */
+async function models(){ready??=(async()=>{const u='https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model/';await Promise.all([faceapi.nets.tinyFaceDetector.loadFromUri(u),faceapi.nets.faceLandmark68Net.loadFromUri(u),faceapi.nets.faceRecognitionNet.loadFromUri(u)])})();return ready}
+async function cam(){if(vid.srcObject)return;const gm=c=>navigator.mediaDevices.getUserMedia(c);let s;
+ try{s=await gm({video:{facingMode:'user',width:{ideal:640},height:{ideal:480},frameRate:{ideal:30}},audio:false})}catch(e){if(e.name==='NotAllowedError'||e.name==='SecurityError')throw e;s=await gm({video:true,audio:false})}
+ const t=s.getVideoTracks()[0],c=t.getCapabilities?t.getCapabilities():{},a={};
+ ['focusMode','exposureMode','whiteBalanceMode'].forEach(k=>{if(c[k]&&c[k].includes('continuous'))a[k]='continuous'});
+ if(Object.keys(a).length)await t.applyConstraints({advanced:[a]}).catch(()=>{});
+ vid.srcObject=s;await vid.play()}
+async function autoCam(){
+ try{const p=await navigator.permissions.query({name:'camera'});p.onchange=()=>{if(p.state==='granted'&&!vid.srcObject&&!S)begin('detect',{})};
+  if(p.state==='denied')return q('Camera is blocked. Open site settings (lock icon in the address bar), allow Camera, then reload.',1)}catch(e){}
+ begin('detect',{})}
+function stopCam(){running=false;S=null;vid.srcObject?.getTracks().forEach(t=>t.stop());vid.srcObject=null;X.clearRect(0,0,cv.width,cv.height);q('Camera off')}
+$('#off').onclick=stopCam;
+const say=m=>{if($('#vc').checked&&window.speechSynthesis)speechSynthesis.speak(new SpeechSynthesisUtterance(m))};
+const q=(m,bad)=>{const e=$('#st');e.textContent=m;e.className=bad?'bad':'';if(M)$('#hud').textContent=`Eye openness ${M.E.toFixed(2)} · head turn ${M.yaw.toFixed(2)} · detector confidence ${Math.round(M.sc*100)}%`};
+const bc=document.createElement('canvas');bc.width=bc.height=24;const bx=bc.getContext('2d',{willReadFrequently:true});
+function bright(){bx.drawImage(vid,0,0,24,24);const d=bx.getImageData(0,0,24,24).data;let s=0;for(let i=0;i<d.length;i+=4)s+=.299*d[i]+.587*d[i+1]+.114*d[i+2];return s/576}
+const dist=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+
+async function begin(mode,o={}){
+ if(mode==='verify'&&Date.now()<(+localStorage.vlock||0))return q('Verification locked after repeated failures. Try again shortly.',1);
+ $('#res').hidden=true;
+ try{q('Requesting camera access…');const m=models();m.catch(()=>{});await cam();q('Loading AI models…');await m}catch(e){return q(e.name==='NotAllowedError'||e.name==='SecurityError'?'Camera permission was refused or is blocked here. Allow Camera in site settings, then reload. If this page is embedded, open it directly instead.':'Setup failed: '+e.message+' (needs HTTPS, a camera and internet for the models)',1)}
+ const dir=Math.random()<.5?'RIGHT':'LEFT';
+ S={mode,o,ch:['BLINK TWICE','TURN HEAD TOWARD SCREEN '+dir].sort(()=>Math.random()-.5),i:0,blinks:0,closed:false,descs:[],t0:Date.now(),live:mode==='detect',N:mode==='enroll'?6:3};
+ say(mode==='detect'?'Scanning':'Follow the on-screen prompts');
+ if(!running){running=true;loop()}
+}
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>begin(b.dataset.m,{id:$('#sel').value}));
+async function loop(){
+ while(running&&vid.srcObject){
+  const t0=performance.now(),cap=S&&S.live&&S.mode!=='detect';
+  let tk=faceapi.detectAllFaces(vid,new faceapi.TinyFaceDetectorOptions({inputSize:320,scoreThreshold:.5})).withFaceLandmarks();
+  if(cap)tk=tk.withFaceDescriptors();
+  const r=await tk;if(!running)break;step(r);draw(r);
+  await new Promise(x=>setTimeout(x,Math.max(0,60-(performance.now()-t0))));
+ }
+}
+function step(r){
+ const s=S;if(!s)return;
+ if(s.mode!=='detect'&&Date.now()-s.t0>40000)return fin(false,'TIMED OUT');
+ if(!r.length){M=null;s.descs=[];return q('NO FACE DETECTED')}
+ if(r.length>1){M=null;s.descs=[];return q('MULTIPLE FACES: NOT ALLOWED',1)}
+ const f=r[0],p=f.landmarks.positions,b=f.detection.box,sc=f.detection.score;
+ const d=(a,c)=>Math.hypot(p[a].x-p[c].x,p[a].y-p[c].y),ear=e=>(d(e+1,e+5)+d(e+2,e+4))/(2*d(e,e+3));
+ const E=(ear(36)+ear(42))/2,yaw=(p[30].x-p[0].x)/(p[16].x-p[0].x);
+ M={E,yaw,sc};
+ if(E<.2)s.closed=true;else if(s.closed){s.closed=false;s.blinks++}
+ const L=bright();if(L<45||L>215)return q('POOR LIGHTING',1);
+ if(sc<.6||b.width/vid.videoWidth<.2)return q('MOVE CLOSER / IMPROVE IMAGE QUALITY',1);
+ if(s.mode==='detect')return q(`FACE DETECTED · BLINKS ${s.blinks} · EYES ${E<.2?'CLOSED':'OPEN'}`);
+ if(!s.live){
+  const c=s.ch[s.i];
+  if(c==='BLINK TWICE'){if(s.blinks>=2){s.i++;s.blinks=0}}
+  else if(c.endsWith('RIGHT')?yaw<.33:yaw>.67){s.i++;s.blinks=0}
+  if(s.i>=s.ch.length){s.live=true;s.descs=[];return q('LIVENESS PASSED: LOOK STRAIGHT AHEAD')}
+  return q('LIVENESS CHECK: '+s.ch[s.i]);
+ }
+ if(yaw<.38||yaw>.62)return q('LOOK STRAIGHT AT THE CAMERA');
+ if(!f.descriptor)return;
+ s.descs.push(Array.from(f.descriptor));q(`CAPTURING ${s.descs.length}/${s.N}`);
+ if(s.descs.length>=s.N)fin();
+}
+async function fin(ok,msg){
+ const s=S;S=null;if(!s)return;
+ if(ok===false)return result(false,msg,s);
+ try{
+  if(s.mode==='enroll'){
+   const l=await ids();l.push({id:crypto.randomUUID().slice(0,8),name:s.o.name,created:new Date().toISOString(),consent:true,tpl:await seal(KEY,s.descs)});
+   await kv.set('ids',l);await log('enroll',s.o.name,1);rids();return result(true,'ENROLLED: '+s.o.name,s);
+  }
+  const l=(await ids()).filter(x=>x.tpl&&(!s.o.id||x.id===s.o.id));
+  if(!l.length)return result(false,'NO ENROLLED IDENTITY',s);
+  let best=null;
+  for(const x of l){const T=await unseal(KEY,x.tpl);const d=s.descs.reduce((a,c)=>a+Math.min(...T.map(t=>dist(c,t))),0)/s.descs.length;if(!best||d<best.d)best={x,d}}
+  const sc=Math.round(Math.max(0,1-best.d/.6)*100);
+  if(best.d<.5){localStorage.vfail=0;await log('verify',best.x.name,1,'score '+sc);if(s.o.vault)vUntil=Date.now()+60000;result(true,`VERIFIED: ${best.x.name} · score ${sc}% (uncalibrated)`,s)}
+  else{const n=(+localStorage.vfail||0)+1;localStorage.vfail=n;if(n>=5){localStorage.vlock=Date.now()+60000;localStorage.vfail=0}
+   await log('verify',best.x.name,0,'score '+sc);result(false,best.d<.6?'UNCERTAIN MATCH: REJECTED':'NO MATCH',s)}
+ }catch(e){result(false,'ERROR: '+e.message,s)}
+}
+function result(ok,msg,s){const r=$('#res');r.hidden=false;r.className=ok?'ok':'bad';r.textContent=msg;q(msg,!ok);say(msg);S=null;if(!ok&&s&&s.mode!=='detect')log(s.mode+'-failed','',0,msg);
+ if(ok&&s?.o?.vault)setTimeout(()=>{stopCam();show(2)},900)}
+function draw(r){
+ const w=cv.width=vid.videoWidth,h=cv.height=vid.videoHeight;X.clearRect(0,0,w,h);
+ X.strokeStyle=X.fillStyle=G;X.shadowColor=G;X.shadowBlur=10;
+ r.forEach(f=>{const b=f.detection.box,P=f.landmarks.positions,L=Math.min(b.width,b.height)/5;X.lineWidth=3;
+  [[b.x,b.y,1,1],[b.right,b.y,-1,1],[b.x,b.bottom,1,-1],[b.right,b.bottom,-1,-1]].forEach(([a,c,u,v])=>{X.beginPath();X.moveTo(a+u*L,c);X.lineTo(a,c);X.lineTo(a,c+v*L);X.stroke()});
+  X.lineWidth=1.5;P.forEach(p=>X.fillRect(p.x-1.5,p.y-1.5,3,3));
+  [[36,42],[42,48]].forEach(([s,e])=>{X.beginPath();for(let i=s;i<e;i++)i==s?X.moveTo(P[i].x,P[i].y):X.lineTo(P[i].x,P[i].y);X.closePath();X.stroke();
+   const xs=P.slice(s,e).map(p=>p.x),ys=P.slice(s,e).map(p=>p.y),x0=Math.min(...xs)-8,y0=Math.min(...ys)-8;X.strokeRect(x0,y0,Math.max(...xs)+8-x0,Math.max(...ys)+8-y0)});
+  const y=b.y+((Date.now()%1800)/1800)*b.height;X.fillRect(b.x,y,b.width,2)});
+}
+
+/* ---------- identities / vault / security UI ---------- */
+$('#en').onclick=()=>{const n=$('#nm').value.trim();if(!n)return dlg('Enter a display name.',{cancel:false});if(!$('#cn').checked)return dlg('Consent is required to enroll.',{cancel:false});show(0,1);begin('enroll',{name:n});$('#nm').value='';$('#cn').checked=false};
+async function rids(){
+ const l=await ids(),b=$('#il'),s=$('#sel');b.innerHTML='';s.innerHTML='<option value="">Any enrolled identity</option>';
+ if(!l.length)b.innerHTML='<p class="mt">No one is enrolled yet. Add a name above and confirm consent.</p>';
+ l.forEach(x=>{
+  if(x.tpl){const o=document.createElement('option');o.value=x.id;o.textContent=x.name;s.append(o)}
+  const c=document.createElement('div');c.className='card';
+  const h=document.createElement('h3');h.textContent=x.name;const m=document.createElement('div');m.className='mt';m.textContent=`ID ${x.id} · enrolled ${x.created.slice(0,10)} · ${x.tpl?'template stored (encrypted)':'consent revoked, no template'}`;
+  const r=document.createElement('div');r.className='row';
+  const mk=(t,fn,d)=>{const k=document.createElement('button');k.className='s'+(d?' d':'');k.textContent=t;k.onclick=fn;r.append(k)};
+  mk('Rename',async()=>{const n=await dlg('New name',{input:1,def:x.name});if(n){x.name=n.trim();await kv.set('ids',l);rids()}});
+  if(x.tpl)mk('Revoke consent',async()=>{if(await dlg('Delete this face template?')){x.tpl=null;x.consent=false;await kv.set('ids',l);await log('revoke',x.name,1);rids()}},1);
+  mk('Delete identity',async()=>{if(await dlg('Delete this identity and its template?')){await kv.set('ids',l.filter(y=>y!==x));await log('delete',x.name,1);rids()}},1);
+  c.append(h,m,r);b.append(c)});
+}
+async function rsec(){
+ $('#bs').textContent='Status: '+(localStorage.cred?'on. Required after your passcode.':'off.');
+ const l=(await kv.get('log'))||[],g=$('#lg');g.innerHTML='';
+ if(!l.length)g.innerHTML='<p class="mt">No activity yet.</p>';
+ l.slice(0,60).forEach(e=>{const d=document.createElement('div');d.className='lg'+(e.ok?'':' f');d.textContent=`${e.t.slice(0,19).replace('T',' ')} ${e.ev} ${e.who} ${e.ok?'OK':'FAIL'} ${e.info}`;g.append(d)});
+}
+async function rvault(){
+ const o=Date.now()<vUntil;$('#vlock').hidden=o;$('#vopen').hidden=!o;
+ if(o){const n=await kv.get('notes');$('#nt').value=n?await unseal(KEY,n):'';setTimeout(()=>{if(Date.now()>=vUntil&&!$('#p2').hidden){vUntil=0;$('#nt').value='';rvault()}},61000)}
+}
+$('#vv').onclick=()=>{show(0,1);begin('verify',{id:'',vault:1})};
+$('#ns').onclick=async()=>{await kv.set('notes',await seal(KEY,$('#nt').value));await log('notes-save','',1)};
+$('#ex').onclick=async()=>{const d={exported:new Date().toISOString(),identities:(await ids()).map(({tpl,...r})=>({...r,templateStored:!!tpl})),history:(await kv.get('log'))||[]};
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}));a.download='biovision-export.json';a.click()};
+$('#wp').onclick=async()=>{if(await dlg('Permanently delete all identities, templates, notes, history and settings?')){await kv.clear();localStorage.clear();location.reload()}};
+function show(n,nc){
+ document.querySelectorAll('.pg').forEach((p,i)=>p.hidden=i!=n);document.querySelectorAll('nav button').forEach((b,i)=>b.classList.toggle('on',i==n));
+ if(n!=0&&vid.srcObject)stopCam();if(n!=2){vUntil=0;$('#nt').value=''}
+ if(n==1)rids();if(n==2)rvault();if(n==3)rsec();
+ if(n==0&&!nc&&KEY&&!vid.srcObject&&!running)autoCam();
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(+b.dataset.t));
+$('#rt').onclick=()=>{S=null;running=false;vid.srcObject?.getTracks().forEach(t=>t.stop());vid.srcObject=null;autoCam()};
+try{if(window.top!==window){const o=$('#op');o.href=location.href;o.hidden=false}}catch(e){const o=$('#op');o.href=location.href;o.hidden=false}
+lockUI();
+</script></body></html>
